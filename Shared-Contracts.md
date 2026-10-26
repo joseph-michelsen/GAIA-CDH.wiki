@@ -1,70 +1,41 @@
-# Board Pins (`include/board_pins.h`)
+# Board Pins
 
-> **File:** `include/board_pins.h` · **Layer:** Shared config · **Lines:** 17
+**File:** `include/board_pins.h`
 
-**In one sentence:** the single source of truth for which ESP32-S3 GPIO pin does what, so no other file contains a "magic number" pin.
-
----
-
-## Background you need
-
-The ESP32-S3 has numbered **GPIOs**. The Feather board prints friendlier labels (SDA, A4, D5…) on its headers, and the ESP32 Arduino core maps those labels to GPIO numbers in a per-board file (`pins_arduino.h`) [1].
-
-`constexpr` means "a constant known at compile time" [2].
+**Description:** This header file is the wiring map for the software. It's sort of like a contact list, but instead of translating a phone number to a person's name, it translates the MCU's pin numbers to the name of that pin in the context of the rest of the software.
 
 ---
 
-## Walkthrough: what each pin is physically
-
-GPIO-to-label mapping is from the ESP32 Arduino core's board definitions for both Feather variants (identical for these pins) [1].
+## Visual Pin Map
 
 | Constant | GPIO | Feather label | Notes |
 |---|---|---|---|
-| `I2C0_SDA` / `I2C0_SCL` | 3 / 4 | SDA / SCL | Board's main I²C: STEMMA QT port **and** on-board MAX17048 |
-| `I2C1_SDA` / `I2C1_SCL` | 5 / 6 | D5 / D6 | Reserved for a second I²C bus |
-| `SPI_MOSI` / `SPI_SCK` / `SPI_MISO` | 35 / 36 / 37 | MO / SCK / MI | Shared SPI bus (camera, LoRa, SD card, and the TFT on the dev board) |
-| `STEMMA_POWER` | 7 | *(internal)* | Switches power to the I²C/STEMMA rail (`TFT_I2C_POWER` on the Reverse TFT, which also powers the screen) [3] |
+| `I2C0_SDA` / `I2C0_SCL` | 3 / 4 | SDA / SCL | Primary I2C bus, which the STEMMA QT port and on-board MAX17048 bus over. |
+| `I2C1_SDA` / `I2C1_SCL` | 5 / 6 | D5 / D6 | Secondary I2C bus. |
+| `SPI_MOSI` / `SPI_SCK` / `SPI_MISO` | 35 / 36 / 37 | MO / SCK / MI | Shared SPI bus (camera, LoRa, SD card, and TFT on the dev board) |
+| `STEMMA_POWER` | 7 | *(internal)* | Switches power to the I2C/STEMMA rail (`TFT_I2C_POWER` on the Reverse TFT, which also powers the screen) [3] |
 | `PWM_OE` | 14 | **A4** | Output-enable for a PWM/actuator driver |
 
 ---
 
-## Why it's built this way
+## Design Decisions
 
-- **`constexpr` instead of `#define`.** It is **typed** (`uint8_t`), obeys scope, shows up in the debugger, and avoids text-substitution surprises.
-- **Inside `namespace pins`.** This avoids name collisions: the Arduino core *already* defines global `SDA`, `SCL`, `MOSI`… Writing `pins::I2C0_SDA` can never clash with those.
-- **One file for all pins.** Rewiring means editing one line, and a unit test can check the whole set. `test_pins_are_unique` in [Unit Tests](Unit-Tests) fails if two functions are ever assigned the same GPIO, a classic integration bug.
-- **Plans for two I²C buses.** This splits devices with address conflicts, isolates slow or noisy devices, and limits the blast radius if one bus hangs.
+- `constexpr` is used instead of `#define` because, while both create a fixed constant, the `constexpr` type `uint8_t` obeys scope, shows up in the debugger, and avoids text-substitution surprises.
+
+- `namespace pins` is used because it avoids name collisions, since the Arduino core already defines global `SDA`, `SCL`, `MOSI`, etc. and writing `pins::I2C0_SDA` can never clash with those.
+
+- One file is used for for all pins so that rewiring means editing one line, and a unit test can check the whole set. `test_pins_are_unique` fails if two functions are ever assigned the same GPIO.
+
+- `STEMMA_POWER` (i.e. GPIO 7) gates power to the I2C/STEMMA connector, so driving it HIGH powers external I2C sensors and driving it LOW cuts them off completely during sleep. By controlling power via GPIO 7 in the software rather than externally, it allows us to implement a sleep cycle and/or control when sensors are drawing power.
+
+- Our MCU labels six analog pins (A0–A5) but several digital header pins (D5, D6, D9–D13) are also ADC-capable. However, since `PWM_OE` takes A4, I2C1 takes D5/D6, and SPI chip-select pins still need homes, the budget is pretty tight. An external I2C ADC will free GPIOs and give more predictable accuracy, since the ESP32's built-in ADC needs calibration and is nonlinear near the ends of its range.
 
 ---
 
 ## Connections
-- **Used by:** [Main Program](Main-Program) (`STEMMA_POWER`, `I2C0_SDA/SCL`), [Unit Tests](Unit-Tests).
-- **Related:** chip-select (CS) pins for SPI devices will need to be added here.
+- **Used by:** `main.cpp` (`STEMMA_POWER`, `I2C0_SDA/SCL`), and tests.
 
----
 
-## Questions you might get
-
-**Q: Why turn on `STEMMA_POWER` in software?**
-On the Adafruit ESP32-S3 Feathers, GPIO 7 gates power to the I²C/STEMMA connector [3]. Driving it HIGH powers external I²C sensors, and driving it LOW cuts them off completely during sleep. That's a direct lever for the CDH power goal.
-
-**Q: How many analog inputs do you have?**
-The Feather labels six pins A0–A5, but several digital header pins (D5, D6, D9–D13) are also ADC-capable [3]. The budget is tighter than it looks, though: `PWM_OE` takes A4, I2C1 takes D5/D6, and SPI chip-selects still need homes. Meanwhile, the CDH scope calls for **8 analog sensor inputs** plus as much pin headroom as possible. An external I²C ADC would free GPIOs and give more predictable accuracy, since the ESP32's built-in ADC needs calibration and is nonlinear near the ends of its range [4]. Be ready to discuss this. It's probably the most important pin question.
-
----
-
-## Known gaps
-- **`PWM_OE` uses A4, one of the labeled analog pins**, for a purely digital job. Decide deliberately whether an analog-labeled pin is the right place for it.
-- **No SPI chip-select, LoRa reset/IRQ, or SD card CS pins yet.** Four SPI devices share one bus on the dev board (TFT, LoRa, SD, camera), so each needs its own CS. That will be the next big pin-planning task.
-- The `I2C1` pins aren't used by any code yet.
-
----
-
-### Sources
-1. Espressif, arduino-esp32 board variants: `adafruit_feather_esp32s3` and `adafruit_feather_esp32s3_reversetft` `pins_arduino.h`. <https://github.com/espressif/arduino-esp32/tree/master/variants>
-2. cppreference, "constexpr specifier." <https://en.cppreference.com/w/cpp/language/constexpr>
-3. Adafruit, "Adafruit ESP32-S3 Feather: Pinouts." <https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts>; and "ESP32-S3 Reverse TFT Feather: Pinouts." <https://learn.adafruit.com/esp32-s3-reverse-tft-feather/pinouts>
-4. Espressif, *ESP-IDF Programming Guide (ESP32-S3)*, "ADC Calibration Driver." <https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/adc_calibration.html>
 
 # I2C Bus Interface (`include/i2c_bus.h`)
 
