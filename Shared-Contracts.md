@@ -31,15 +31,15 @@ This is a short list of labels describing the quality of a reading. Every measur
 
 ## Background
 
-- **Reading Quality:** A broken or disconnected sensor rarely announces itself, and often keeps producing a believable-looking number (a frozen value, a zero, or garbage). We can address this by attaching a validity flag to measurements, so decisions are only made on data known to be good. 
-
 - **Enumeration Class:** An `enum class` is a named list of options. Writing `Status::OK` is much clearer than a bare number like `0`. The `class` part keeps the names in their own group, so `Status::OK` can't be confused with some other `OK`, and a `Status` can't be accidentally mixed up with a regular number. 
+
+- **Reading Quality:** A broken or disconnected sensor rarely announces itself, and often keeps producing a believable-looking number (a frozen value, a zero, or garbage). We can address this by attaching a validity flag to measurements, so decisions are only made on data known to be good. 
 
 - **Inline Functions:** `inline` allows a small function to be written directly in a header file that many files include, without the linker complaining that the function was defined more than once.
 
 ## Design Decisions
 
-| Decision | Why | How it fits the bigger picture |
+| Decision | Rationale | Implication |
 |---|---|---|
 | Five specific labels instead of a simple good/bad flag. | Different failures need different responses. `NOT_PRESENT` usually means an assembly or wiring problem. `BUS_ERROR` means something that was working has stopped. `OUT_OF_RANGE` means the sensor answered with nonsense. | When fault-response logic is written later, it can react appropriately (e.g. retry, ignore, or raise an alarm) and the ground station can see what went wrong. |
 | Each label has a clear owner. | Drivers know about the wires, so they set `OUT_OF_RANGE`, `BUS_ERROR` and `NOT_PRESENT`. Only the state table (the part that keeps the latest value of everything) knows how old a value is, so only it sets `STALE`. | Clear ownership means two parts of the code never fight over the same label. |
@@ -63,7 +63,7 @@ This is a short list of labels describing the quality of a reading. Every measur
 
 ## Description
 
-This is a master list of every quantity that the greenhouse measures. Each entry is a short name with a hidden number behind it. It's the system's shared vocabulary: when any part of the code says "this reading is `CO2`," everyone means the same thing.
+This is a master list of every quantity that the greenhouse measures so that the system has a shared vocabulary. Each entry is a short name with a hidden number behind it.
 
 | Parameter | Number | Description |
 |---|---|---|
@@ -80,3 +80,114 @@ This is a master list of every quantity that the greenhouse measures. Each entry
 | `BATT_SOC` | 10 |  |
 | `BATT_VOLTAGE` | 11 |  |
 | `COUNT` | 12 |  |
+
+## Background
+
+- **Enumeration Class:** An `enum class` is a named list of options. Each value defined in an `enum class` is assigned a number in the background (written in the comments and in the table above). The names are what is read in the code, but the number is what the computer actually stores. Additionally, because numbering starts at 0, adding a variable called `COUNT` to the end of an `enum class` makes it's assigned number equal to the number of entries above it.
+
+## Design Decisions:
+
+| Decision | Rationale | Implication |
+|---|---|---|
+| Names describe the quantity, not the sensor (`CO2`, not `SCD41`). | If we end up swapping a sensor for a different model, the measurement is still `CO2`. | Logging, telemetry, and decision-making code never need to change when hardware changes. Only the driver changes. |
+| Using `COUNT` as the last entry. | This tells the code how many parameters exist, so a future table holding the latest value of each parameter sizes itself automatically, and it works as an "invalid / not set" marker. | Adding a new parameter above `COUNT` automatically grows anything sized by it with no other edits. `sample.h` uses `COUNT` to mean "this reading was never filled in." |
+| Using `: uint8_t` to allocate 1 byte per label. | The LoRa radio link has very little bandwidth, so sending a 1-byte number is far cheaper than sending text like `"WATER_TEMP"`. | Keeps future telemetry packets small. |
+| Using an `enum class` instead of text names.| A typo in a text name (`"WATER_TMEP"`) compiles fine and fails silently later, while a typo in an `enum` name is a build error. | Catches mistakes at build time instead of during a test. |
+
+## Connections
+
+- `src/drivers/max17048.cpp` labels its two readings `BATT_VOLTAGE` and `BATT_SOC`.
+- `test/test_interfaces/test_main.cpp` uses `COUNT` to check empty readings and `WATER_TEMP` for a fake test sensor.
+- `sample.h` (every reading has an `id`).
+
+# Sample (`include/sample.h`)
+
+## Description
+
+This outlines the format for all sensor readings such that every sensor hands its results to the rest of the system in this format. Each `Sample` stores the parameter ID of the reading (e.g. `AIR_TEMP`), the value of the reading converted to the relevant units by the driver, the status of the reading (e.g. "OK" or "OUT_OF_RANGE"), and the time that the reading was taken.
+
+---
+
+| Function | Description |
+|---|---|
+| `makeSample(ParamID id, float value, Status status, uint32_t MET_s)` |  |
+
+## Background
+
+- **Structs:** A `struct` is a bundle of related values kept together under one name, like a row in a spreadsheet with four columns.
+- **Default Values:** Any `Sample` created without being filled in starts with the default values defined after the `=` instead of random leftover memory.
+- **Floats:** A `float` is a number with a decimal point (like 3.7). The ESP32-S3 chip has built-in hardware for this size of decimal number, so math on it is fast.
+- **MET (Mission Elapsed Time):** Time counted from the start of the mission rather than a calendar date and clock time. This is the standard time reference in spaceflight, and `MET_s` is the team's naming convention (i.e. MET in seconds).
+
+## Design Decisions
+
+| Decision | Rationale | Implication |
+|---|---|---|
+| One format for every reading. | Battery voltage, CO2, pH and water level all look identical to the rest of the system. | Logging, telemetry, and fault-response code can each be written once and work for every sensor, present and future. |
+| Quality label travels inside the reading. | This way, a reading saved to the SD card or sent to the ground still says whether it was trustworthy, hours or days later. | This is how the `status.h` system actually reaches every part of the code. |
+| Using fail-safe defaults (`id = COUNT`, `status = NOT_PRESENT`) | A reading that was never filled in is clearly marked as invalid and unusable. | An empty slot can never be mistaken for real data. A unit test checks this. |
+| Values stored in real units (volts, %, °C), not raw sensor numbers. | Each driver converts its chip's raw output once so that every other part of the cod can use the value directly. | Keeps chip-specific math inside the driver that understands the chip. |
+| Using `float` instead of `double`. | The ESP32-S3 handles `float` in hardware, while `double` is done slowly in software. | Faster, smaller code with no real loss of accuracy. |
+| Storing time as whole seconds in a `uint32_t`. | The mission is 15 days (~1.3 million seconds) and data goes to the ground every 4 hours (14,400 seconds). Plant conditions change over minutes, so whole seconds are precise enough. | Plenty of room for the mission with no risk of the counter running out. |
+| Using mission elapsed time (MET) instead of calendar time (UTC). | MET doesn't depend on a real-time clock being set correctly. | Readings stay correctly ordered even if the clock was never set. |
+| Defining `makeSample()` as a plain helper function. | Fills all four fields in a fixed, visible order while keeping `Sample` a simple bundle that can be created in arrays with defaults. | Makes driver code short and consistent. |
+
+## Connections
+
+- `src/drivers/max17048.h` and `src/drivers/max17048.cpp` produces two `Sample`s per read using `makeSample()`.
+- `test/test_interfaces/test_main.cpp` checks the default values and that `makeSample()` fills every field.
+- `test/test_max17048/test_main.cpp` checks the values, labels, and timestamps in the battery driver's `Sample`s.
+- `sensor.h` (sensors deliver their results as `Sample`s), `sample.h` itself builds on `status.h` and `param_id.h`.
+
+# Sensor (`include/sensor.h`)
+
+## Description
+
+
+
+## Background
+
+
+
+## Design Decisions
+
+
+
+## Connections
+
+
+
+# I2C Bus (`include/i2c_bus.h`)
+
+## Description
+
+
+
+## Background
+
+
+
+## Design Decisions
+
+
+
+## Connections
+
+
+
+# Board Pins (`include/board_pins.h`)
+
+## Description
+
+
+
+## Background
+
+
+
+## Design Decisions
+
+
+
+## Connections
+
