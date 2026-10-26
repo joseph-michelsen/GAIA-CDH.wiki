@@ -1,7 +1,5 @@
 The `include/` folder holds the **shared contracts** of the CDH software. These are small header files that define the common vocabulary and rules every other part of the code agrees to follow. None of these files actually *does* anything on its own, but they describe what a reading looks like, what words we use for measurements and errors, what every sensor and bus must be able to do, and which pin is wired to what.
 
-# Background
-
 - **Header Files:** A header file (`.h`) is a file that describes things like types, constants, and function names so that other files can use them by pulling them in (e.g. `#include "status.h"`). Every header here starts with `#pragma once`, which tells the compiler to only read the file once, even if several files include it in order to prevents "already defined" errors.
  
 - **Fixed Integers:** Data types like `uint8_t` and `uint32_t` are integers of a guaranteed size (e.g. `uint8_t` is an unsigned 8-bit number and `uint32_t` is an unsigned 32-bit number). These are used whenever possible because memory and radio bandwidth are limited.
