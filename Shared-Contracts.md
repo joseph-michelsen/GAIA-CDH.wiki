@@ -22,7 +22,7 @@ This is a short list of labels describing the quality of a reading. Every measur
 | `BUS_ERROR` | Sensor did not answer or the reading was cut off. |
 | `NOT_PRESENT` | Sensor was never found or no reading exists yet. |
 
---- 
+## Functions
 
 | Function | Purpose |
 |---|---|
@@ -110,7 +110,7 @@ This is a master list of every quantity that the greenhouse measures so that the
 
 This outlines the format for all sensor readings such that every sensor hands its results to the rest of the system in this format. Each `Sample` stores the parameter ID of the reading (e.g. `AIR_TEMP`), the value of the reading converted to the relevant units by the driver, the status of the reading (e.g. "OK" or "OUT_OF_RANGE"), and the time that the reading was taken.
 
----
+## Functions
 
 | Function | Description |
 |---|---|
