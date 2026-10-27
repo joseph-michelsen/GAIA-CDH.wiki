@@ -147,7 +147,7 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Description
 
-This file essentially provides the format for every sensor's "job description." It doesn't read any sensor itself, but instead lists the three things that every sensor driver must be able to do so that all sensors can interface with the software in the exact same way.
+This file provides the format for every sensor's "job description." It doesn't read any sensor itself, but instead lists the three things that every sensor driver must be able to do so that all sensors can interface with the software in the same way.
 
 ## Functions
 
@@ -167,21 +167,20 @@ This file essentially provides the format for every sensor's "job description." 
 
 | Decision | Rationale | Implications |
 |---|---|---|
-| **One job description for every sensor** | Lets a future scheduler keep a simple list of sensors and loop through it: "begin, read, begin, read…" | Adding a new sensor means writing one new driver. The scheduler, logger and telemetry code don't change. |
-| **`read()` can return *several* readings** | Many chips measure more than one thing at once: the battery gauge reports voltage *and* charge, and a typical environmental sensor reports temperature, humidity *and* pressure. | One driver per chip, however many quantities it measures. |
-| **The caller provides the memory** (no `new` or `malloc` inside drivers) | On a microcontroller, creating and freeing memory over and over can slowly break free memory into unusable pieces ("fragmentation") and fail unpredictably, which is a real risk over a 15-day mission. NASA/JPL's widely used coding rules for critical software ban it after start-up. | All memory use is fixed and known before the program runs. |
-| **`capacity` is passed in** | The driver can check there's enough room before writing, instead of overflowing the array. | Prevents a common and dangerous kind of memory bug. |
-| **The caller supplies the timestamp (`MET_s`)** | Drivers don't need to know anything about clocks, and all readings taken in one cycle get the same, consistent time. | Keeps drivers simple, and lets tests use any time they want. |
-| **`begin()` reports a `Status`** | Start-up can fail (say, a sensor isn't plugged in). The program needs to *know* that, not crash. | Supports running in a "degraded" mode with whatever sensors are working. |
-| **`name()` returns text** | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
-| **`name()` is marked `const`** | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
+| One job description for every sensor. | Lets a future scheduler keep a simple list of sensors and loop through it. | Adding a new sensor means writing one new driver. The scheduler, logger and telemetry code don't change. |
+| `read()` can return several readings. | Many chips measure more than one thing at once, such as the battery gauge that reports voltage and charge, and a typical environmental sensor reports temperature, humidity and pressure. | This ensures that there is one driver per chip, no matter many quantities it measures. |
+| The caller provides the memory (no `new` or `malloc` inside drivers). | On a microcontroller, creating and freeing memory over and over can slowly break free memory into unusable pieces and fail unpredictably, which is a real risk over a 15-day mission. NASA/JPL's widely used coding rules for critical software ban it after start-up. | All memory use is fixed and known before the program runs. |
+| `capacity` is passed in. | The driver can check that there's enough room before writing, instead of overflowing the array. | This prevents a common and dangerous kind of memory bug. |
+| The caller supplies the timestamp (`MET_s`). | Drivers don't need to know anything about clocks, and all readings taken in one cycle get the same, consistent time. | Keeps drivers simple, and lets tests use any time they want. |
+| `begin()` reports a `Status`. | Start-up can fail, and the program needs to know that but not crash. | Supports running in a degraded mode with whatever sensors are working. |
+| `name()` returns text. | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
+| `name()` is marked `const`. | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
 
 ## Connections
 
-- **`src/drivers/max17048.h` / `.cpp`:** the battery gauge driver is the first real sensor to fill in this job description.
-- **`src/main.cpp`:** calls the battery driver's `name()`, `begin()` and `read()`. For now it uses the battery driver directly rather than through a general "Sensor" list; that list is planned for the future scheduler.
-- **`test/test_interfaces/test_main.cpp`:** defines a pretend temperature sensor (`FakeTempSensor`) and uses it *only* through the `Sensor` job description, proving the description is complete with no real hardware involved.
-- **Not yet:** there's no general list of sensors or scheduler yet. The empty `src/services/` and `src/app/` folders are reserved for that.
+- `src/drivers/max17048.h` and `.cpp` are the battery gauge driver is the first real sensor to fill in this job description.
+- `src/main.cpp` calls the battery driver's `name()`, `begin()` and `read()`. For now it uses the battery driver directly rather than through a general "Sensor" list; that list is planned for the future scheduler.
+- `test/test_interfaces/test_main.cpp` defines a pretend temperature sensor (`FakeTempSensor`) and uses it only through the `Sensor` job description, proving the description is complete with no real hardware involved.
 
 # I2C Bus
 
@@ -195,7 +194,7 @@ text
 
 | Function | Description |
 |---|---|
-
+|  |  |
 
 ## Background
 
