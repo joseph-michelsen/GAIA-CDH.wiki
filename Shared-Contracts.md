@@ -3,8 +3,6 @@ The `include/` folder holds the **shared contracts** of the CDH software. These 
 - **Header Files:** A header file (`.h`) is a file that describes things like types, constants, and function names so that other files can use them by pulling them in (e.g. `#include "status.h"`). Every header here starts with `#pragma once`, which tells the compiler to only read the file once, even if several files include it in order to prevents "already defined" errors.
  
 - **Fixed Integers:** Data types like `uint8_t` and `uint32_t` are integers of a guaranteed size (e.g. `uint8_t` is an unsigned 8-bit number and `uint32_t` is an unsigned 32-bit number). These are used whenever possible because memory and radio bandwidth are limited.
- 
-- **Interfaces:** An interface is a list of things an object must be able to do, without saying how. In C++ this is done using a `class` whose functions end in `= 0`. Any class that "fills in" those functions can be used wherever the interface is expected. `sensor.h` and `i2c_bus.h` are both interfaces.
 
 # Status 
 
@@ -149,25 +147,41 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Description
 
-text
+This file essentially provides the format for every sensor's "job description." It doesn't read any sensor itself, but instead lists the three things that every sensor driver must be able to do so that all sensors can interface with the software in the exact same way.
 
 ## Functions
 
 | Function | Description |
 |---|---|
-
+| `name()` |  |
+| `begin()` |  |
+| `read(out, capacity, MET_s)` |  |
 
 ## Background
 
-text
+- **Interfaces:** An interface is a list of things an object must be able to do, without saying how. This is done using a `class` whose functions end in `= 0`. Any class that "fills in" those functions can be used wherever the interface is expected. In this case, the individual sensor driver fills this in (e.g. `class Max17048 : public Sensor`).
+
+- **Virtual Approach:** Looking up which driver's `read()` to run costs about one extra memory step, while a single I2C conversation with a sensor takes thousands of times longer. So, the cost of this extra memory step is tiny compared with the flexibility and testability gained from it.
 
 ## Design Decisions
 
-text
+| Decision | Rationale | Implications |
+|---|---|---|
+| **One job description for every sensor** | Lets a future scheduler keep a simple list of sensors and loop through it: "begin, read, begin, read…" | Adding a new sensor means writing one new driver. The scheduler, logger and telemetry code don't change. |
+| **`read()` can return *several* readings** | Many chips measure more than one thing at once: the battery gauge reports voltage *and* charge, and a typical environmental sensor reports temperature, humidity *and* pressure. | One driver per chip, however many quantities it measures. |
+| **The caller provides the memory** (no `new` or `malloc` inside drivers) | On a microcontroller, creating and freeing memory over and over can slowly break free memory into unusable pieces ("fragmentation") and fail unpredictably, which is a real risk over a 15-day mission. NASA/JPL's widely used coding rules for critical software ban it after start-up. | All memory use is fixed and known before the program runs. |
+| **`capacity` is passed in** | The driver can check there's enough room before writing, instead of overflowing the array. | Prevents a common and dangerous kind of memory bug. |
+| **The caller supplies the timestamp (`MET_s`)** | Drivers don't need to know anything about clocks, and all readings taken in one cycle get the same, consistent time. | Keeps drivers simple, and lets tests use any time they want. |
+| **`begin()` reports a `Status`** | Start-up can fail (say, a sensor isn't plugged in). The program needs to *know* that, not crash. | Supports running in a "degraded" mode with whatever sensors are working. |
+| **`name()` returns text** | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
+| **`name()` is marked `const`** | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
 
 ## Connections
 
-text
+- **`src/drivers/max17048.h` / `.cpp`:** the battery gauge driver is the first real sensor to fill in this job description.
+- **`src/main.cpp`:** calls the battery driver's `name()`, `begin()` and `read()`. For now it uses the battery driver directly rather than through a general "Sensor" list; that list is planned for the future scheduler.
+- **`test/test_interfaces/test_main.cpp`:** defines a pretend temperature sensor (`FakeTempSensor`) and uses it *only* through the `Sensor` job description, proving the description is complete with no real hardware involved.
+- **Not yet:** there's no general list of sensors or scheduler yet. The empty `src/services/` and `src/app/` folders are reserved for that.
 
 # I2C Bus
 
