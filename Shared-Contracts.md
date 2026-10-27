@@ -6,7 +6,9 @@ The `include/` folder holds the **shared contracts** of the CDH software. These 
  
 - **Interfaces:** An interface is a list of things an object must be able to do, without saying how. In C++ this is done using a `class` whose functions end in `= 0`. Any class that "fills in" those functions can be used wherever the interface is expected. `sensor.h` and `i2c_bus.h` are both interfaces.
 
-# Status (`include/status.h`)
+# Status 
+
+**File(s):** `include/status.h`
 
 ## Description
 
@@ -57,7 +59,9 @@ This is a short list of labels describing the quality of a reading. Every measur
 - `test/test_max17048/test_main.cpp` checks that the battery driver applies the right label in each scenario.
 - `sample.h` (every reading has a `status`), `sensor.h`, and `i2c_bus.h` (bus reads and writes report success or failure as a `Status`).
 
-# Parameter ID (`include/param_id.h`)
+# Parameter ID 
+
+**File(s):** `include/param_id.h`
 
 ## Description
 
@@ -98,7 +102,9 @@ This is a master list of every quantity that the greenhouse measures so that the
 - `test/test_interfaces/test_main.cpp` uses `COUNT` to check empty readings and `WATER_TEMP` for a fake test sensor.
 - `sample.h` (every reading has an `id`).
 
-# Sample (`include/sample.h`)
+# Sample 
+
+**File(s):** `include/sample.h`
 
 ## Description
 
@@ -137,7 +143,9 @@ This outlines the format for all sensor readings such that every sensor hands it
 - `test/test_max17048/test_main.cpp` checks the values, labels, and timestamps in the battery driver's `Sample`s.
 - `sensor.h` (sensors deliver their results as `Sample`s), `sample.h` itself builds on `status.h` and `param_id.h`.
 
-# Sensor (`include/sensor.h`)
+# Sensor 
+
+**File(s):** `include/sensor.h`
 
 ## Description
 
@@ -155,7 +163,9 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 
 
-# I2C Bus (`include/i2c_bus.h`)
+# I2C Bus
+
+**File(s):** `include/i2c_bus.h`
 
 ## Description
 
@@ -173,7 +183,9 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 
 
-# Board Pins (`include/board_pins.h`)
+# Board Pins 
+
+**File(s):** `include/board_pins.h`
 
 ## Description
 
