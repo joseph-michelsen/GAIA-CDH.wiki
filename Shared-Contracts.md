@@ -149,19 +149,25 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Description
 
+text
+
+## Functions
+
+| Function | Description |
+|---|---|
 
 
 ## Background
 
-
+text
 
 ## Design Decisions
 
-
+text
 
 ## Connections
 
-
+text
 
 # I2C Bus
 
@@ -169,19 +175,25 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Description
 
+text
+
+## Functions
+
+| Function | Description |
+|---|---|
 
 
 ## Background
 
-
+text
 
 ## Design Decisions
 
-
+text
 
 ## Connections
 
-
+text
 
 # Board Pins 
 
@@ -189,15 +201,16 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Description
 
-
+text
 
 ## Background
 
-
+text
 
 ## Design Decisions
 
-
+text
 
 ## Connections
 
+text
