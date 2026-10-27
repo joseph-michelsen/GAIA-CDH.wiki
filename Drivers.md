@@ -6,23 +6,23 @@ text
 
 ## Description
 
-
+text
 
 ## Background
 
-
+text
 
 ## Functions
 
-
+text
 
 ## Design Decisions
 
-
+text
 
 ## Connections
 
-
+text
 
 # Battery Monitor (MAX17048)
 
@@ -30,19 +30,20 @@ text
 
 ## Description
 
-
+text
 
 ## Background
 
-
+text
 
 ## Functions
 
-
+text
 
 ## Design Decisions
 
-
+text
 
 ## Connections
 
+text
