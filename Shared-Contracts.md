@@ -6,7 +6,8 @@ The `include/` folder holds the **shared contracts** of the CDH software. These 
 
 # Status 
 
-**File(s):** `include/status.h`
+- **File(s):** `include/status.h`
+- **One-Sentence:** Is this reading trustworthy?
 
 ## Description
 
@@ -50,12 +51,13 @@ This is a short list of labels describing the quality of a reading. Every measur
 
 ## Dependencies
 
-- **Other Files:** none.
-- **Libraries:** `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
 
 # Parameter ID 
 
-**File(s):** `include/param_id.h`
+- **File(s):** `include/param_id.h`
+- **One-Sentence:** What type of reading is this?
+
 
 ## Description
 
@@ -92,13 +94,12 @@ This is a master list of every quantity that the greenhouse measures so that the
 
 ## Dependencies
 
-- **Other Files:** none.
-- **Libraries:** `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
 
 # Sample 
 
-
-**File(s):** `include/sample.h`
+- **File(s):** `include/sample.h`
+- **One-Sentence:** How should one complete reading be formatted?
 
 ## Description
 
@@ -106,9 +107,9 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 ## Functions
 
-| Function | Description |
-|---|---|
-| `makeSample(ParamID id, float value, Status status, uint32_t MET_s)` |  |
+| Function | Description | Returns |
+|---|---|---|
+| `makeSample(ParamID id, float value, Status status, uint32_t MET_s)` | Builds a complete reading in one step that contains: reading type `id`, reading value `value`, reading status `status`, and time of reading `MET_s`. This is used by individual drivers to package sensor readings. | A filled-in `Sample` struct. |
 
 ## Background
 
@@ -130,21 +131,29 @@ This outlines the format for all sensor readings such that every sensor hands it
 | Using mission elapsed time (MET) instead of calendar time (UTC). | MET doesn't depend on a real-time clock being set correctly. | Readings stay correctly ordered even if the clock was never set. |
 | Defining `makeSample()` as a plain helper function. | Fills all four fields in a fixed, visible order while keeping `Sample` a simple bundle that can be created in arrays with defaults. | Makes driver code short and consistent. |
 
+## Dependencies
+
+- `status.h` supplies the `Status` type for the `status` filed.
+- `param_id.h` supplies the `ParamID` type for the `id` field.
+- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+
 # Sensor 
 
-**File(s):** `include/sensor.h`
+- **File(s):** `include/sensor.h`
+- **One-Sentence:** What does every sensor need to be able to do?
 
 ## Description
 
-This file provides the format for every sensor's "job description." It doesn't read any sensor itself, but instead lists the three things that every sensor driver must be able to do so that all sensors can interface with the software in the same way.
+This is essentially the job description for all sensor drivers. It doesn't read any sensor itself, but instead lists the three things that every sensor driver must be able to do so that all sensors can interface with the software in the same way.
 
 ## Functions
 
-| Function | Description |
-|---|---|
-| `name()` |  |
-| `begin()` |  |
-| `read(out, capacity, MET_s)` |  |
+| Function | Description | Returns |
+|---|---|---|
+| ~Sensor() | A cleanup function that automatically runs when a sensor object is destroyed and makes sure the individual driver's own cleanup runs as well (never called manually). | Nothing. |
+| `name()` | Reports the name of the sensor as text for logs or debugging. | Returns the name of the sensor (e.g. `"max17048"`). |
+| `begin()` | Finds the sensor's chip and prepares it for use. This is called once at start-up and can be called again to retry if a sensor was not detected. | Returns `Status::OK` is the sensor is ready, or a label explaining what went wrong such as `NOT_PRESENT`. |
+| `read(out, capacity, MET_s)` | Points to an array of `capacity` number of `Sample` structs (e.g. `capacity = 3` for the temperature/pressure/humidity sensor, so each of the three readings has its own `Sample` struct) called `out` in memory and stamps each `Sample` struct with the `MET_s` time. | Returns the number of readings it successfully wrote (e.g. 0 if it couldn't write any). |
 
 ## Background
 
@@ -165,31 +174,63 @@ This file provides the format for every sensor's "job description." It doesn't r
 | `name()` returns text. | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
 | `name()` is marked `const`. | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
 
+## Dependencies
+
+- `sample.h` supplies the `Sample` struct that `read()` fills in for each reading. Through `sample.h` it also depends on `param_id.h`.
+- `status.h` supplies the `Status` type that `begin()` returns.
+- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
+
 # I2C Bus
 
-**File(s):** `include/i2c_bus.h`
+- **File(s):** `include/i2c_bus.h`
+- **One-Sentence:** What should every I2C bus be able to do?
 
 ## Description
 
-text
+This is essentially the job description for talking to chips on an I2C bus. It does not say how the wires are physically driven, but lists three abilities that any I2C bus device must have.
+
+- **Example:** Reading the battery voltage is `readRegs(0x36, 0x02, buf, 2)` which is equivalent to requesting the battery gauge (address `0x36`) to send `2` bytes of data from the voltage register (register `0x02`).
+
+- **Analogy:** It is like the shape of a wall outlet. A lamp (i.e. sensor driver) only needs a standard plug, and doesn't care if the electricity comes from the power grid (i.e. real hardware) or a generator (i.e. simulated bus for testing).
 
 ## Functions
 
-| Function | Description |
-|---|---|
-|  |  |
+| Function | Description | Returns |
+|---|---|---|
+| `~I2CBus()` | A cleanup function that automatically runs when a sensor object is destroyed and makes sure the individual bus's own cleanup runs as well (never called manually). | Nothing. |
+| `probe(uint8_t addr)` | Asks if a device is present at the address `addr`. No data is sent or received. | Returns `true` if the device answers and `false` if it does not. |
+| `readRegs(uint8_t addr, uin8_t reg, uint8* out, size_t len)` | Asks the device at address `addr` for `len` bytes of data starting at register `reg` and stores them in the caller's array `out`. | Returns `Status::OK` if all bytes were received and `Status::BUS_ERROR` otherwise. |
+| `writeRegs(uint8_t addr, uin8_t reg, const uint8* data, size_t len)` | Sends `len` bytes from the caller's array `data` to the device at address `addr` to be stored starting at register `reg`. The caller's data is not changed. | Returns `Status::OK` if the device accepted the bytes and `Status::BUS_ERROR` otherwise. |
 
 ## Background
 
-text
+- **I2C:** A simple bus that allows for one controller to talk to many devices over just two shared wires: SDA (data) and SCL (clock). Every device is connected but only answers to its own address (e.g. battery gauge is `0x36`).
+
+- **Registers:** Most sensor chips work like a row of numbered mailboxes, where each mailbox (i.e. register) holds one piece of information.
+
+- **Acknowledge (ACK):** After a controller sends an address, the device at that address briefly pulls the data line low (i.e. `0`) to tell the controller it is there, and no answer means there is no device detected at that address. This is what `probe()` checks.
+
+- **Interfaces:** An interface is a list of things an object must be able to do, without saying how. This is done using a `class` whose functions end in `= 0`. Any class that "fills in" those functions can be used wherever the interface is expected. In this case, the individual sensor driver fills this in (e.g. `class Max17048 : public Sensor`).
 
 ## Design Decisions
 
-text
+| Decision | Rationale | Implications |
+|---|---|---|
+| Drivers talk to this job description, not directly to Arduino's I2C library. | The battery driver only knows that is has an I2C bus. On the board it's handed the real bus, but in tests it's handed a pretend bus whose registers are just an array on a laptop. | This is what makes driver testing without hardware possible, since tests can simulate a disconnected wire, an impossible voltage, or a missing chip, which is slow or risky to do with real hardware. |
+| Only three abilities (check, read, write). | These three abilities are all most I2C sensors need, and a small job description is easy to fill in and easy to fake for testing. | Keeps both the real bus and the pretend test bus short and simple. |
+| Built around address and register number | Matches how most I2C sensor chips are organized so driver code reads naturally. | New drivers can be written quickly by following the chip's datasheet register list. |
+| Reads and writes report a `Status`, not just true/false. | This way a failure becomes `BUS_ERROR` which goes straight into the reading's status with no translation. | Connects bus-level problems directly to the data-quality system in `status.h`. |
+| `probe()` is just true/false. | It asks a true/false question and moves no data. | Used for the start-up scan that lists every chip found on the bus, which is the fastest way to tell a wiring problem from a software problem. |
+| `const` on the data being written. | This ensures that the bus won't change the caller's data while sending it, and the compiler enforces this. | A small guard against accidental bugs. |
+| One bus object per physical bus. | The ESP32-S3 has two separate I2C controllers and pins are already reserved for a second bus, so this way each bus gets its own object. | A driver works the same whichever bus it's plugged into. |
+| Hardware can change without touching drivers. | If we ever move to a different microcontroller, only the one class that fills in this job description changes. | Protects the code investment in sensor drivers. |
 
-## Connections
+## Dependencies
 
-text
+- `status.h` supplies the `Status` struct that `readRegs()` and `writeRegs()` return.
+- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
 
 # Board Pins 
 
