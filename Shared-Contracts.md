@@ -51,7 +51,7 @@ This is a short list of labels describing the quality of a reading. Every measur
 
 ## Dependencies
 
-- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 
 # Parameter ID 
 
@@ -94,7 +94,7 @@ This is a master list of every quantity that the greenhouse measures so that the
 
 ## Dependencies
 
-- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 
 # Sample 
 
@@ -135,7 +135,7 @@ This outlines the format for all sensor readings such that every sensor hands it
 
 - `status.h` supplies the `Status` type for the `status` filed.
 - `param_id.h` supplies the `ParamID` type for the `id` field.
-- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 
 # Sensor 
 
@@ -178,7 +178,7 @@ This is essentially the job description for all sensor drivers. It doesn't read 
 
 - `sample.h` supplies the `Sample` struct that `read()` fills in for each reading. Through `sample.h` it also depends on `param_id.h`.
 - `status.h` supplies the `Status` type that `begin()` returns.
-- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 - `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
 
 # I2C Bus
@@ -229,12 +229,13 @@ This is essentially the job description for talking to chips on an I2C bus. It d
 ## Dependencies
 
 - `status.h` supplies the `Status` struct that `readRegs()` and `writeRegs()` return.
-- `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 - `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
 
 # Board Pins 
 
-**File(s):** `include/board_pins.h`
+- **File(s):** `include/board_pins.h`
+- **One-Sentence:** Which board pin does what?
 
 ## Description
 
@@ -248,6 +249,6 @@ text
 
 text
 
-## Connections
+## Dependencies
 
 text
