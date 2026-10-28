@@ -261,7 +261,7 @@ This is the wiring map that the entire software will use, and assigns every used
 
 ## Design Decisions
 
-| Decision | Why | How it fits the bigger picture |
+| Decision | Rationale | Implication |
 |---|---|---|
 | All pins are in one file. | This ensures that rewiring becomes a one-line change, and it's easy to see the whole pin plan at a glance. | Hardware changes stay out of the rest of the code. |
 | Wrapped in `namespace pins`. | Arduino already defines common names like `SDA` and `SCL` so grouping ours under `pins::` guarantees they can never collide. | Avoids confusing name clashes with the Arduino framework. |
