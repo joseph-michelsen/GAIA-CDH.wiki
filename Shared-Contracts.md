@@ -48,6 +48,10 @@ This is a short list of labels describing the quality of a reading. Every measur
 | There's still a final `return "UNKNOWN_STATUS"` | An `enum class` variable can technically hold a value outside its list, so the compiler requires a fallback return. | Keeps the build warning-free without weakening the check above. |
 | Using `: uint8_t` to allocate 1 byte per label. | The label travels with every reading, including into storage and over the radio. | Keeps the cost of quality-tracking tiny. |
 
+## Dependencies
+
+- **Other Files:** none.
+- **Libraries:** `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
 
 # Parameter ID 
 
@@ -86,7 +90,13 @@ This is a master list of every quantity that the greenhouse measures so that the
 | Using `: uint8_t` to allocate 1 byte per label. | The LoRa radio link has very little bandwidth, so sending a 1-byte number is far cheaper than sending text like `"WATER_TEMP"`. | Keeps future telemetry packets small. |
 | Using an `enum class` instead of text names.| A typo in a text name (`"WATER_TMEP"`) compiles fine and fails silently later, while a typo in an `enum` name is a build error. | Catches mistakes at build time instead of during a test. |
 
+## Dependencies
+
+- **Other Files:** none.
+- **Libraries:** `<stdint.h>` provides integer types like `uint8_t` and 'uint32_t`.
+
 # Sample 
+
 
 **File(s):** `include/sample.h`
 
