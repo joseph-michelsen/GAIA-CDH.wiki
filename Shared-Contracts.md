@@ -188,11 +188,9 @@ This is essentially the job description for all sensor drivers. It doesn't read 
 
 ## Description
 
-This is essentially the job description for talking to chips on an I2C bus. It does not say how the wires are physically driven, but lists three abilities that any I2C bus device must have.
+This is essentially the job description for talking to chips on an I2C bus. It does not say how the wires are physically driven, but lists three abilities that any I2C bus device must have. It's like the shape of a wall outlet. A lamp (i.e. sensor driver) only needs a standard plug, and doesn't care if the electricity comes from the power grid (i.e. real hardware) or a generator (i.e. simulated bus for testing).
 
 - **Example:** Reading the battery voltage is `readRegs(0x36, 0x02, buf, 2)` which is equivalent to requesting the battery gauge (address `0x36`) to send `2` bytes of data from the voltage register (register `0x02`).
-
-- **Analogy:** It is like the shape of a wall outlet. A lamp (i.e. sensor driver) only needs a standard plug, and doesn't care if the electricity comes from the power grid (i.e. real hardware) or a generator (i.e. simulated bus for testing).
 
 ## Functions
 
@@ -239,7 +237,17 @@ This is essentially the job description for talking to chips on an I2C bus. It d
 
 ## Description
 
-text
+This is the wiring map that the entire software will use, and assigns every used microcontroller pin a readable name (e.g. `PWM_OE`) instead of relying on a raw pin number (e.g. `14`). It's like a contacts list on a phone so you can all a contact by name instead of entering the number manually, and the contact name stays the same even if you change the number associated with it.
+
+## Pinout (as of 10/28/2026)
+
+| Name | Pin | What it's for, simply | Label printed on the Feather board |
+|---|---|---|---|
+| `I2C0_SDA`, `I2C0_SCL` | 3, 4 | The **main sensor bus**: the two shared I²C wires. The built-in battery gauge and the STEMMA QT connector are on it. | SDA, SCL |
+| `I2C1_SDA`, `I2C1_SCL` | 5, 6 | A **second sensor bus**, reserved for later. | D5, D6 |
+| `SPI_MOSI`, `SPI_SCK`, `SPI_MISO` | 35, 36, 37 | A **faster bus** for data-heavy devices: camera, LoRa radio, SD card (and the screen on the development board). | MO, SCK, MI |
+| `STEMMA_POWER` | 7 | A **power switch** for the sensor connector. On means sensors get power; off means they draw nothing. | *(internal, no header pin)* |
+| `PWM_OE` | 14 | An **on/off switch for the actuator outputs** ("output enable"), so all actuators can be shut off at once. | A4 |
 
 ## Background
 
