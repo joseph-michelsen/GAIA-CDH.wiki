@@ -7,7 +7,7 @@ The `include/` folder holds the **shared contracts** of the CDH software. These 
 # Status 
 
 - **File(s):** `include/status.h`
-- **One-Sentence:** Is this reading trustworthy?
+- **One-Sentence:** Is this sensor reading trustworthy?
 
 ## Description
 
@@ -56,7 +56,7 @@ This is a short list of labels describing the quality of a reading. Every measur
 # Parameter ID 
 
 - **File(s):** `include/param_id.h`
-- **One-Sentence:** What type of reading is this?
+- **One-Sentence:** What type of sensor reading is this?
 
 
 ## Description
@@ -99,7 +99,7 @@ This is a master list of every quantity that the greenhouse measures so that the
 # Sample 
 
 - **File(s):** `include/sample.h`
-- **One-Sentence:** How should one complete reading be formatted?
+- **One-Sentence:** How should each sensor reading be formatted?
 
 ## Description
 
@@ -184,7 +184,7 @@ This is essentially the job description for all sensor drivers. It doesn't read 
 # I2C Bus
 
 - **File(s):** `include/i2c_bus.h`
-- **One-Sentence:** What should every I2C bus be able to do?
+- **One-Sentence:** What does every I2C bus need to be able to do?
 
 ## Description
 
