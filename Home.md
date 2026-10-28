@@ -2,7 +2,8 @@ text
 
 # Main 
 
-**File(s):** `src/main.cpp`
+- **File(s):** `src/main.cpp`
+- **One-Sentence:** 
 
 ## Descriptions
 
@@ -10,8 +11,8 @@ text
 
 ## Functions
 
-| Function | Description |
-|---|---|
+| Function | Description | Returns |
+|---|---|---|
 
 
 ## Background
@@ -22,6 +23,6 @@ text
 
 text
 
-## Connections
+## Dependencies
 
 text
