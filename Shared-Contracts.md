@@ -203,7 +203,7 @@ This is essentially the job description for talking to chips on an I2C bus. It d
 
 ## Background
 
-- **I2C:** A simple bus that allows for one controller to talk to many devices over just two shared wires: SDA (data) and SCL (clock). Every device is connected but only answers to its own address (e.g. battery gauge is `0x36`).
+- **I2C:** Inter-Integrated Circuit (I2C) is a simple bus protocol that allows for one controller to talk to many devices over just two shared wires: SDA (data) and SCL (clock). Every device is connected but only answers to its own address (e.g. battery gauge is `0x36`).
 
 - **Registers:** Most sensor chips work like a row of numbered mailboxes, where each mailbox (i.e. register) holds one piece of information.
 
@@ -241,22 +241,34 @@ This is the wiring map that the entire software will use, and assigns every used
 
 ## Pinout (as of 10/28/2026)
 
-| Name | Pin | What it's for, simply | Label printed on the Feather board |
+| Name | Pin | Purpose | Board Name |
 |---|---|---|---|
-| `I2C0_SDA`, `I2C0_SCL` | 3, 4 | The **main sensor bus**: the two shared I²C wires. The built-in battery gauge and the STEMMA QT connector are on it. | SDA, SCL |
-| `I2C1_SDA`, `I2C1_SCL` | 5, 6 | A **second sensor bus**, reserved for later. | D5, D6 |
-| `SPI_MOSI`, `SPI_SCK`, `SPI_MISO` | 35, 36, 37 | A **faster bus** for data-heavy devices: camera, LoRa radio, SD card (and the screen on the development board). | MO, SCK, MI |
-| `STEMMA_POWER` | 7 | A **power switch** for the sensor connector. On means sensors get power; off means they draw nothing. | *(internal, no header pin)* |
-| `PWM_OE` | 14 | An **on/off switch for the actuator outputs** ("output enable"), so all actuators can be shut off at once. | A4 |
+| `I2C0_SDA`, `I2C0_SCL` | 3, 4 | The primary sensor bus. The built-in battery gauge and the STEMMA QT connector are on this bus. | SDA, SCL |
+| `I2C1_SDA`, `I2C1_SCL` | 5, 6 | The secondary sensor bus. This is reserved for potential later use. | D5, D6 |
+| `SPI_MOSI`, `SPI_SCK`, `SPI_MISO` | 35, 36, 37 | The SPI bus for data-heavy devices. The camera, LoRa radio, SD card, and the screen on the development board are on this bus. | MO, SCK, MI |
+| `STEMMA_POWER` | 7 | A power switch for the sensor connector. On means sensors get power, off means they draw nothing. | Internal (no header pin). |
+| `PWM_OE` | 14 | An on/off switch for the actuator outputs so all actuators can be shut off at once. | A4 |
 
 ## Background
 
-text
+- **GPIO:** General Purpose Input/Output (GPIO) refers to the numbered pins on the ESP32-S3 board.
+
+- **SPI:** Serial Peripheral Interface (SPI) is another protocol that allows the microcontroller to talk to devices, but is faster than I2C. It uses separate wires to send (MOSI) and receive (MISO) plus a clock (SCK). Several devices can share those wires, but unlike I2C each device also requires its own "chip-select" pin which the microcontroller uses to tell each device apart (similar to the address system of I2C but requires an additional physical wire per device).
+
+- **Constant Expressions:** A `constexpr` marks a value as a fixed constant known while the program is being built so it can't change while the program runs.
+
+- **Namespaces:** A `namespace` is a labeled group of names (e.g. writing `pins::PWM_OE` means "the `PWM_OE` that belongs to the `pins` group").
 
 ## Design Decisions
 
-text
+| Decision | Why | How it fits the bigger picture |
+|---|---|---|
+| All pins are in one file. | This ensures that rewiring becomes a one-line change, and it's easy to see the whole pin plan at a glance. | Hardware changes stay out of the rest of the code. |
+| Wrapped in `namespace pins`. | Arduino already defines common names like `SDA` and `SCL` so grouping ours under `pins::` guarantees they can never collide. | Avoids confusing name clashes with the Arduino framework. |
+| Pins are reserved for a second I²C bus. | A second bus lets two chips with the same address coexist and stops one misbehaving sensor from blocking the others. | Leaves room to grow as more sensors are added. |
+| A software-controlled sensor power switch (`STEMMA_POWER`). | The sensor connector only gets power when this pin is on. Turning it off during sleep cuts the sensors' power draw entirely. | Directly supports the ability to minimize power use through the use of a sleep-wake cycle. It's also why `main.cpp` turns it on first thing at start-up. |
+| One file makes a uniqueness test easy. | A unit test checks the whole list and fails if two jobs are ever given the same pin. | Catches pin conflicts before anything is soldered. |
 
 ## Dependencies
 
-text
+- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
