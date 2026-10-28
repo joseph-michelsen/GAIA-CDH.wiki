@@ -22,10 +22,10 @@ This is a short list of labels describing the quality of a reading. Every measur
 
 ## Functions
 
-| Function | Purpose |
-|---|---|
-| `isUsable()` |  |
-| `statusName(Status s)` |  |
+| Function | Purpose | Returns |
+|---|---|---|
+| `isUsable(Status s)` | Checks whether a reading's status is trustworthy (`OK` is trustworthy, anything else is not). | Returns `true` is the status is `OK` and returns `false` otherwise. |
+| `statusName(Status s)` | Turns a label into readable text for printing to the serial monitor or debug screen. | Returns the text of the readings status (e.g. `Status::BUS_ERROR` becomes `"BUS_ERROR"`. |
 
 ## Background
 
@@ -47,15 +47,7 @@ This is a short list of labels describing the quality of a reading. Every measur
 | `statusName()`'s `switch` has no `default:` case. | The project builds with warnings treated as errors, so if someone adds a new label and forgets to give it a name here, the compiler refuses to build. A `default:` would silently hide that mistake. | Uses the compiler as an automatic checklist that keeps the code consistent as it grows. |
 | There's still a final `return "UNKNOWN_STATUS"` | An `enum class` variable can technically hold a value outside its list, so the compiler requires a fallback return. | Keeps the build warning-free without weakening the check above. |
 | Using `: uint8_t` to allocate 1 byte per label. | The label travels with every reading, including into storage and over the radio. | Keeps the cost of quality-tracking tiny. |
- 
-## Connections
- 
-- `src/drivers/arduino_i2c_bus.cpp` returns `Status::OK` or `Status::BUS_ERROR` from every read and write.
-- `src/drivers/max17048.cpp` labels battery readings `OK`, `OUT_OF_RANGE`, `BUS_ERROR` or `NOT_PRESENT`.
-- `src/main.cpp` uses `statusName()` to print labels to the serial monitor and the debug screen.
-- `test/test_interfaces/test_main.cpp` checks that only `OK` counts as usable.
-- `test/test_max17048/test_main.cpp` checks that the battery driver applies the right label in each scenario.
-- `sample.h` (every reading has a `status`), `sensor.h`, and `i2c_bus.h` (bus reads and writes report success or failure as a `Status`).
+
 
 # Parameter ID 
 
@@ -94,12 +86,6 @@ This is a master list of every quantity that the greenhouse measures so that the
 | Using `: uint8_t` to allocate 1 byte per label. | The LoRa radio link has very little bandwidth, so sending a 1-byte number is far cheaper than sending text like `"WATER_TEMP"`. | Keeps future telemetry packets small. |
 | Using an `enum class` instead of text names.| A typo in a text name (`"WATER_TMEP"`) compiles fine and fails silently later, while a typo in an `enum` name is a build error. | Catches mistakes at build time instead of during a test. |
 
-## Connections
-
-- `src/drivers/max17048.cpp` labels its two readings `BATT_VOLTAGE` and `BATT_SOC`.
-- `test/test_interfaces/test_main.cpp` uses `COUNT` to check empty readings and `WATER_TEMP` for a fake test sensor.
-- `sample.h` (every reading has an `id`).
-
 # Sample 
 
 **File(s):** `include/sample.h`
@@ -133,13 +119,6 @@ This outlines the format for all sensor readings such that every sensor hands it
 | Storing time as whole seconds in a `uint32_t`. | The mission is 15 days (~1.3 million seconds) and data goes to the ground every 4 hours (14,400 seconds). Plant conditions change over minutes, so whole seconds are precise enough. | Plenty of room for the mission with no risk of the counter running out. |
 | Using mission elapsed time (MET) instead of calendar time (UTC). | MET doesn't depend on a real-time clock being set correctly. | Readings stay correctly ordered even if the clock was never set. |
 | Defining `makeSample()` as a plain helper function. | Fills all four fields in a fixed, visible order while keeping `Sample` a simple bundle that can be created in arrays with defaults. | Makes driver code short and consistent. |
-
-## Connections
-
-- `src/drivers/max17048.h` and `src/drivers/max17048.cpp` produces two `Sample`s per read using `makeSample()`.
-- `test/test_interfaces/test_main.cpp` checks the default values and that `makeSample()` fills every field.
-- `test/test_max17048/test_main.cpp` checks the values, labels, and timestamps in the battery driver's `Sample`s.
-- `sensor.h` (sensors deliver their results as `Sample`s), `sample.h` itself builds on `status.h` and `param_id.h`.
 
 # Sensor 
 
@@ -175,12 +154,6 @@ This file provides the format for every sensor's "job description." It doesn't r
 | `begin()` reports a `Status`. | Start-up can fail, and the program needs to know that but not crash. | Supports running in a degraded mode with whatever sensors are working. |
 | `name()` returns text. | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
 | `name()` is marked `const`. | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
-
-## Connections
-
-- `src/drivers/max17048.h` and `.cpp` are the battery gauge driver is the first real sensor to fill in this job description.
-- `src/main.cpp` calls the battery driver's `name()`, `begin()` and `read()`. For now it uses the battery driver directly rather than through a general "Sensor" list; that list is planned for the future scheduler.
-- `test/test_interfaces/test_main.cpp` defines a pretend temperature sensor (`FakeTempSensor`) and uses it only through the `Sensor` job description, proving the description is complete with no real hardware involved.
 
 # I2C Bus
 
