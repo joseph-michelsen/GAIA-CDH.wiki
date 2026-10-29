@@ -2,8 +2,8 @@ The `src/drivers/` folder holds the **drivers** that use the rules and formats d
 
 | Driver | Type | Job |
 |---|---|---|
-| `ArduinoI2CBus` | Bus Access |  |
-| `Max17048` | Sensor Driver |  |
+| `ArduinoI2CBus` | Bus Access | Moves bytes over the real I2C wires. |
+| `Max17048` | Sensor Driver | Turns the battery gauge chip's raw bytes into battery readings. |
 
 - **Header and Source Pairs:** Each driver is split into two files. The header file (i.e. `.h`) is like a menu that outlines the functions of the driver and what it stores, while the source file (i.e. `.cpp`) is like a kitchen that contains the actual code that runs. 
 
@@ -78,27 +78,75 @@ This is the driver that physically sends and receives bytes on the I2C wires. It
 - `Wire.h` is the library that actually drives the I2C hardware, and brings in the rest of the Arduino core which supplies `delay()`.
 - `arduino_i2c_bus.cpp` depends only on its own header `arduino_i2c_bus.h`.
 
-# Battery Monitor (MAX17048)
+# Battery Monitor
 
 - **File(s):** `max17048.h` and `max17048.cpp`
-- **One-Sentence:** 
+- **One-Sentence:** The battery gauge (MAX17048).
 
 ## Description
 
-text
+This is the driver for the MAX17048 battery gauge that is built into the ESP32-S3 Feather MCU. It outputs the battery voltage `BATT_VOLTAGE` [V] and the battery state of charge `BATT_SOC` [%].
 
 ## Background
 
-text
+- **Battery Gauge:** Measuring a lithium battery's voltage is easy, but voltage alone is a poor guide to how much energy is left. The MAX17048 runs a built-in battery model to estimate the state of charge (SOC) as a percentage.
+
+- **Registers:** Each is 16 bits (2 bytes), with the more significant byte sent first.
+
+| Register | Address | Step Interval | Holds |
+|---|---|---|---|
+| VCELL | `0x02` | 78.125 microvolts. | Battery voltage. |
+| SOC | `0x04` | 1/256 of a percent. | State of charge. |
+| VERSION` | `0x08` | N/A | A version code starting `0x001_`, used to confirm the chip's identity. |
+ 
+- **Conversion:** Chips report whole-number "counts" not volts. The datasheet says how much each count is worth, and the driver multiplies.
+
+- **Masking:** `version & 0xFFF0` keeps the first three hex digits and blanks out the last one, which lets the identity check accept any production version `0x0010` through `0x001F`.
 
 ## Functions
 
-text
+| Function | Purpose | Returns |
+|---|---|---|
+| `Max17048(I2CBus& bus)` | Creates the driver and records which bus to talk through. | Returns a new battery driver. |
+| `name()` | Reports the driver's name for logs. | Returns text `"max17048"`. |
+| `begin()` | Reads the VERSION register, checks it matches a MAX17048, and remembers the answer in `present_`. | Returns `Status::OK` if the device is confirmed, otherwise `Status::NOT_PRESENT`. |
+| `read(Sample* out, size_t capacity, uint32_t MET_s)` | Reads voltage and charge, converts them to volts and percent, sanity-checks them, and writes two readings into the caller's array, stamped with time `MET_s`. Needs room for at least 2. | Returns the number of readings written (`2` normally, or `0` if the array was missing or too small). |
+| `readWord(uint8_t reg, uint16_t& value)` | Reads one 2-byte register through the bus and combines the bytes into a single 16-bit number. | Returns the bus's `Status`. The number goes into `value` only if the read succeeded. |
 
+## Constants and Settings
+ 
+| Constant | Value | Meaning |
+|---|---|---|
+| `kAddress` | `0x36` | The chip's I2C address. |
+| `kRegVcell` | `0x02` | Voltage register. | 
+| `kRegSoc` | `0x04` | State-of-charge register. | 
+| `kRegVersion` | `0x08` | Version register. |
+| `kVoltsPerBit` | 78.125 µV | Volts per count of VCELL |
+| `kPercentPerBit` | 1/256 % | Percent per count of SOC |
+| `kMinVolts` | 2.5 V | Lowest believable voltage. |
+| `kMaxVolts` | 4.5 V | Highest believable voltage. |
+| `kMaxPercent` | 110 % | Highest believable charge. |
+| Version check | `(version & 0xFFF0) == 0x0010` | Accepts versions `0x0010`–`0x001F` |
+ 
 ## Design Decisions
-
-text
+ 
+| Decision | Why | How it fits the bigger picture |
+|---|---|---|
+| Handed a bus (`I2CBus& bus_`) instead of using Arduino directly. | The driver contains all the knowledge about the chip and none about the wires. | It compiles and runs on a laptop so tests can feed it any register values, including broken ones. |
+| Identity check in `begin()`. | Another chip could, in principle, answer at the same address, so checking VERSION confirms it's the right chip before trusting its numbers. | Prevents confidently reporting nonsense from the wrong device. |
+| Remembering whether the chip was found (`present_`). | Avoids rechecking identity on every read when everything is fine. | Keeps normal reads short. |
+| Retries `begin()` inside `read()` if the chip wasn't found. | A loose connector reseated later is picked up automatically with no reboot. | Self-recovery without anyone present. |
+| Always writes 2 readings, even when the chip is missing. | Both readings are always accounted for, and the label explains why a value can't be used. | Missing data is visible in logs and telemetry. |
+| Voltage and charge get separate labels. | If one register read fails the other reading is still reported honestly. | One problem doesn't throw away good data. |
+| Sanity limits based on the data sheet. | The chip runs off the battery and only works between 2.5 and 4.5 V, so a reading outside that range must be corrupted data, not a real battery state. | A sourced threshold rather than a guess. |
+| Conversions happen once in the driver. | Everyone else receives volts and percent directly. | Chip-specific math lives only where the chip is understood. |
+| Reports both voltage and charge. | Charge is a model estimate, while voltage is a direct measurement, so having both lets the ground station cross-check the model, and low voltage is a more conservative trigger for power saving. | Allows for a built-in power state cross-check. |
+| `readWord()` is private. | It's an internal helper, so nothing outside the driver should read raw registers. | Keeps the driver's public face limited to the `sensor.h` contract. |
+| Constants kept private to the `.cpp` file (anonymous namespace). | Many future drivers will have their own `kAddress`, `kRegVersion` and so on. | No name clashes between drivers. |
 
 ## Dependencies
 
-text
+- `sensor.h` is the contract that this driver fills in.
+- `i2c_bus.h` is the contract for the bus that it's handed. 
+- `<stdint.h>` for fixed-size number types like `uint16_t` and `<stddef.h>` for `size_t`.
+- `max17048.cpp` depends only on its own header `max17048.h`.
