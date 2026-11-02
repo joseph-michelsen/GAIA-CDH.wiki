@@ -318,3 +318,52 @@ It follows the same pattern as the other sensor drivers (check the sensor, read,
 | Waits at most ~2.75 s for data. | A sensor that stopped measuring can't trap the program forever. After giving up, the driver runs `begin()` again next time, which restarts measuring. | Bounded timing and self-recovery. |
 | A 10 ms wait between every command and reply. | Gives the sensor time to prepare its answer, so it doesn't need to stretch the clock as long. | Matches Sensirion's reference driver and reduces clock-stretching trouble on the ESP32. |
 | 2 s measurement interval. | The sensor's default, and it matches the 2 s test loop. | **Decide: Sensirion lists about 19 mA average at a 2 s interval, but a longer interval should use less energy, which matters for the power budget.** |
+
+# Real Time Clock
+
+- **File(s):** `src/drivers/pcf8523.h` and `src/drivers/pcf8523.cpp`
+- **One-Sentence:** 
+
+## Description
+
+
+
+## Background
+
+
+
+## Functions
+
+
+
+## Constants and Settings
+
+
+
+## Design Decisions
+
+
+
+# Local Storage
+
+- **File(s):** `src/drivers/sd_card.h` and `src/drivers/sd_card.cpp`
+- **One-Sentence:** 
+
+## Description
+
+
+
+## Background
+
+
+
+## Functions
+
+
+
+## Constants and Settings
+
+
+
+## Design Decisions
+
