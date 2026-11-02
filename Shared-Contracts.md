@@ -49,15 +49,10 @@ This is a short list of labels describing the quality of a reading. Every measur
 | There's still a final `return "UNKNOWN_STATUS"` | An `enum class` variable can technically hold a value outside its list, so the compiler requires a fallback return. | Keeps the build warning-free without weakening the check above. |
 | Using `: uint8_t` to allocate 1 byte per label. | The label travels with every reading, including into storage and over the radio. | Keeps the cost of quality-tracking tiny. |
 
-## Dependencies
-
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
-
 # Parameter ID 
 
 - **File(s):** `include/param_id.h`
 - **One-Sentence:** What type of sensor reading is this?
-
 
 ## Description
 
@@ -91,10 +86,6 @@ This is a master list of every quantity that the greenhouse measures so that the
 | Using `COUNT` as the last entry. | This tells the code how many parameters exist, so a future table holding the latest value of each parameter sizes itself automatically, and it works as an "invalid / not set" marker. | Adding a new parameter above `COUNT` automatically grows anything sized by it with no other edits. `sample.h` uses `COUNT` to mean "this reading was never filled in." |
 | Using `: uint8_t` to allocate 1 byte per label. | The LoRa radio link has very little bandwidth, so sending a 1-byte number is far cheaper than sending text like `"WATER_TEMP"`. | Keeps future telemetry packets small. |
 | Using an `enum class` instead of text names.| A typo in a text name (`"WATER_TMEP"`) compiles fine and fails silently later, while a typo in an `enum` name is a build error. | Catches mistakes at build time instead of during a test. |
-
-## Dependencies
-
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 
 # Sample 
 
@@ -130,12 +121,6 @@ This outlines the format for all sensor readings such that every sensor hands it
 | Storing time as whole seconds in a `uint32_t`. | The mission is 15 days (~1.3 million seconds) and data goes to the ground every 4 hours (14,400 seconds). Plant conditions change over minutes, so whole seconds are precise enough. | Plenty of room for the mission with no risk of the counter running out. |
 | Using mission elapsed time (MET) instead of calendar time (UTC). | MET doesn't depend on a real-time clock being set correctly. | Readings stay correctly ordered even if the clock was never set. |
 | Defining `makeSample()` as a plain helper function. | Fills all four fields in a fixed, visible order while keeping `Sample` a simple bundle that can be created in arrays with defaults. | Makes driver code short and consistent. |
-
-## Dependencies
-
-- `status.h` supplies the `Status` type for the `status` filed.
-- `param_id.h` supplies the `ParamID` type for the `id` field.
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
 
 # Sensor 
 
@@ -173,13 +158,6 @@ This is essentially the job description for all sensor drivers. It doesn't read 
 | `begin()` reports a `Status`. | Start-up can fail, and the program needs to know that but not crash. | Supports running in a degraded mode with whatever sensors are working. |
 | `name()` returns text. | Gives logs and debug output a human-readable label like `"max17048"`. | Makes debugging easier. |
 | `name()` is marked `const`. | Promises that asking a sensor its name can't change the sensor. The compiler enforces this. | A small guard against accidental side effects. |
-
-## Dependencies
-
-- `sample.h` supplies the `Sample` struct that `read()` fills in for each reading. Through `sample.h` it also depends on `param_id.h`.
-- `status.h` supplies the `Status` type that `begin()` returns.
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
-- `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
 
 # I2C Bus
 
@@ -224,12 +202,6 @@ This is essentially the job description for talking to chips on an I2C bus. It d
 | One bus object per physical bus. | The ESP32-S3 has two separate I2C controllers and pins are already reserved for a second bus, so this way each bus gets its own object. | A driver works the same whichever bus it's plugged into. |
 | Hardware can change without touching drivers. | If we ever move to a different microcontroller, only the one class that fills in this job description changes. | Protects the code investment in sensor drivers. |
 
-## Dependencies
-
-- `status.h` supplies the `Status` struct that `readRegs()` and `writeRegs()` return.
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
-- `<stddef.h>` provides the integer type `size_t` which is the standard type for counts and sizes (e.g. "how many readings").
-
 # Board Pins 
 
 - **File(s):** `include/board_pins.h`
@@ -269,6 +241,7 @@ This is the wiring map that the entire software will use, and assigns every used
 | A software-controlled sensor power switch (`STEMMA_POWER`). | The sensor connector only gets power when this pin is on. Turning it off during sleep cuts the sensors' power draw entirely. | Directly supports the ability to minimize power use through the use of a sleep-wake cycle. It's also why `main.cpp` turns it on first thing at start-up. |
 | One file makes a uniqueness test easy. | A unit test checks the whole list and fails if two jobs are ever given the same pin. | Catches pin conflicts before anything is soldered. |
 
-## Dependencies
+# Storage
 
-- `<stdint.h>` provides integer types like `uint8_t` and `uint32_t`.
+- **File(s):** `include/storage.h`
+- **One-Sentence:** 
