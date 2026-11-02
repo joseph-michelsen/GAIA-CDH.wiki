@@ -74,7 +74,7 @@ This is the driver that physically sends and receives bytes on the I2C wires. It
 | Every failure becomes `Status::BUS_ERROR`. | The rest of the system only needs to know the bus failed. | Bus problems flow straight into each reading's quality label. |
 | `begin()` is separate from the constructor and returns `true`/`false`. | The driver object is created before the program starts running, but the hardware should only be started at a controlled moment in `setup()`, after the sensor power pin is switched on. | Start-up order is explicit and a failure can be reported instead of crashing. |
 
-# Battery Monitor
+# Battery Gauge (MAX18048)
 
 - **File(s):** `src/drivers/max17048.h` and `src/drivers/max17048.cpp`
 - **One-Sentence:** The battery gauge (MAX17048).
@@ -140,7 +140,7 @@ This is the driver for the MAX17048 battery gauge that is built into the ESP32-S
 | `readWord()` is private. | It's an internal helper, so nothing outside the driver should read raw registers. | Keeps the driver's public face limited to the `sensor.h` contract. |
 | Constants kept private to the `.cpp` file (anonymous namespace). | Many future drivers will have their own `kAddress`, `kRegVersion` and so on. | No name clashes between drivers. |
 
-# Temperature, Pressure, & Humidity
+# Temperature, Pressure, & Humidity (BME680)
 
 - **File(s):** `src/drivers/bme680.h` and `src/drivers/bme680.cpp`
 - **One-Sentence:** The air temperature, pressure, and humidity sensor (BME680).
@@ -233,7 +233,7 @@ It follows the same pattern as the battery gauge driver (check the chip, read ra
 | Always writes 3 readings even on failure (`fillAll()`). | All three are always accounted for, with a label explaining why there's no value. | Missing data is visible and never silently absent. |
 | `kSampleCount` is public. | Callers can size their arrays without hard-coding 3 (e.g. `Sample env[BME680::kSampleCount];`. | If the driver ever adds a reading, callers adjust automatically. |
 
-# CO2 
+# CO2 (SCD30)
 
 - **File(s):** `src/drivers/scd30.h` and `src/drivers/scd30.cpp`
 - **One-Sentence:** The CO2 concentration sensor (SCD-30).
@@ -319,7 +319,7 @@ It follows the same pattern as the other sensor drivers (check the sensor, read,
 | A 10 ms wait between every command and reply. | Gives the sensor time to prepare its answer, so it doesn't need to stretch the clock as long. | Matches Sensirion's reference driver and reduces clock-stretching trouble on the ESP32. |
 | 2 s measurement interval. | The sensor's default, and it matches the 2 s test loop. | **Decide: Sensirion lists about 19 mA average at a 2 s interval, but a longer interval should use less energy, which matters for the power budget.** |
 
-# Real Time Clock
+# Real Time Clock (PCF8523)
 
 - **File(s):** `src/drivers/pcf8523.h` and `src/drivers/pcf8523.cpp`
 - **One-Sentence:** 
@@ -344,7 +344,7 @@ It follows the same pattern as the other sensor drivers (check the sensor, read,
 
 
 
-# Local Storage
+# Local Storage (SD Card)
 
 - **File(s):** `src/drivers/sd_card.h` and `src/drivers/sd_card.cpp`
 - **One-Sentence:** 
