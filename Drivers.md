@@ -4,7 +4,8 @@ The `src/drivers/` folder holds the **drivers** that use the rules and formats d
 |---|---|---|
 | `ArduinoI2CBus` | Bus Access | Moves bytes over the real I2C wires. |
 | `MAX17048` | Sensor Driver | Turns the battery gauge chip's raw bytes into battery readings. |
-| `BME680` | Sensor Driver | Reads air temperature, humidity, and pressure. |
+| `BME680` | Sensor Driver | Reads air temperature [C], humidity [%RH], and pressure [Pa]. |
+| `SCD30` | Sensor Driver | Reads CO2 concentration [ppm]. |
 
 - **Header and Source Pairs:** Each driver is split into two files. The header file (i.e. `.h`) is like a menu that outlines the functions of the driver and what it stores, while the source file (i.e. `.cpp`) is like a kitchen that contains the actual code that runs. 
 
@@ -75,7 +76,7 @@ This is the driver that physically sends and receives bytes on the I2C wires. It
 
 # Battery Monitor
 
-- **File(s):** `max17048.h` and `max17048.cpp`
+- **File(s):** `src/drivers/max17048.h` and `src/drivers/max17048.cpp`
 - **One-Sentence:** The battery gauge (MAX17048).
 
 ## Description
@@ -102,7 +103,7 @@ This is the driver for the MAX17048 battery gauge that is built into the ESP32-S
 
 | Function | Purpose | Returns |
 |---|---|---|
-| `Max17048(I2CBus& bus)` | Creates the driver and records which bus to talk through. | Returns a new battery driver. |
+| `MAX17048(I2CBus& bus)` | Creates the driver and records which bus to talk through. | Returns a new battery driver. |
 | `name()` | Reports the driver's name for logs. | Returns text `"max17048"`. |
 | `begin()` | Reads the VERSION register, checks it matches a MAX17048, and remembers the answer in `present_`. | Returns `Status::OK` if the device is confirmed, otherwise `Status::NOT_PRESENT`. |
 | `read(Sample* out, size_t capacity, uint32_t MET_s)` | Reads voltage and charge, converts them to volts and percent, sanity-checks them, and writes two readings into the caller's array, stamped with time `MET_s`. Needs room for at least 2. | Returns the number of readings written (`2` normally, or `0` if the array was missing or too small). |
@@ -141,7 +142,7 @@ This is the driver for the MAX17048 battery gauge that is built into the ESP32-S
 
 # Temperature, Pressure, & Humidity
 
-- **File(s):** `bme680.h` and `bme680.cpp`
+- **File(s):** `src/drivers/bme680.h` and `src/drivers/bme680.cpp`
 - **One-Sentence:** The air temperature, pressure, and humidity sensor (BME680).
 
 ## Description
@@ -232,3 +233,88 @@ It follows the same pattern as the battery gauge driver (check the chip, read ra
 | Always writes 3 readings even on failure (`fillAll()`). | All three are always accounted for, with a label explaining why there's no value. | Missing data is visible and never silently absent. |
 | `kSampleCount` is public. | Callers can size their arrays without hard-coding 3 (e.g. `Sample env[BME680::kSampleCount];`. | If the driver ever adds a reading, callers adjust automatically. |
 
+# CO2 
+
+- **File(s):** `src/drivers/scd30.h` and `src/drivers/scd30.cpp`
+- **One-Sentence:** The CO2 concentration sensor (SCD-30).
+
+## Description
+
+The driver for the Sensirion SCD30 CO2 sensor on the Adafruit SCD-30 board, which plugs into the STEMMA QT chain. Every time it's asked, it reports one reading.
+ 
+| Slot | Reading | Unit |
+|---|---|---|
+| `out[0]` | `ParamID::CO2`, carbon dioxide concentration | parts per million (ppm) |
+ 
+It follows the same pattern as the other sensor drivers (check the sensor, read, sanity-check, label honestly), but the SCD30 is a different kind of chip. 
+
+1. It works by commands, not registers, so the driver sends it 2-byte commands and every 2-byte value comes with a checksum. 
+2. It measures on its own schedule, so the sensor runs continuously, taking a measurement every 2 seconds. The driver asks "is a new one ready?" and then fetches it. 
+3. It needs to know the air pressure to report CO2 correctly. The driver can be fed the BME680's pressure reading.
+
+## Background
+ 
+- **NDIR Measurements:** The sensor uses non-dispersive infrared (NDIR) by shining infrared light through a small chamber of air. CO2 molecules absorb one particular infrared wavelength, so the less light that reaches the detector, the more CO2 there is.
+- **Pressure:** NDIR effectively counts CO2 molecules in the chamber, so at lower pressure the same air has fewer molecules in the same space. The sensor is calibrated for sea-level pressure, so it needs to measure the current pressure to accommodate. The sensor accepts the ambient pressure as an argument to its "start measuring" command, so it can correct the reading itself.
+- **Commands Instead of Registers:** The BME680 is like a row of numbered mailboxes, but the SCD30 is more like a vending machine. You press a 2-byte button (a command, such as `0x0202` for "is data ready?"), wait briefly, then collect the answer.
+- **No Repeated Start:** The register-style read used by the other drivers keeps hold of the bus between "which register" and "send me the data" (a.k.a. a repeated start). The SCD30 doesn't support that, so the command and the answer must be two separate transactions, each ending with a STOP. That's why this driver uses the bus's plain `write()` and `read()` functions instead of `readRegs()`.
+- **Checksums (CRC-8):** Every 2-byte value sent in either direction is followed by a 1-byte checksum, calculated from the two bytes. The receiver recalculates it, and if it doesn't match, the data was corrupted on the wires. Sensirion uses CRC-8 with polynomial `0x31` and start value `0xFF`.
+- **Words:** Sensirion calls each 2-byte value a word, and on the wire every word is 3 bytes (2 data bytes plus its checksum).
+- **Floating-Point Values:** The measurement reply contains three 32-bit floating-point numbers (CO2, temperature, humidity), each sent as two words, most significant first. The driver puts the 32 bits back together and reinterprets them as a `float`, the same IEEE-754 format the ESP32 uses.
+- **Continuous Measurement:** Once started, the SCD30 measures by itself at a fixed interval (2–1800 seconds). Command `0x0202` answers `1` when a fresh measurement is waiting.
+- **Non-Volatile Settings:** The measurement interval and the self-calibration setting are saved inside the sensor and survive power loss. After power returns, the sensor even resumes measuring on its own.
+- **Clock Stretching:** While the SCD30 prepares an answer, it holds the I2C clock line low to say "wait." Normally that lasts up to 12 ms, but up to 150 ms can happen about once a day during internal calibration. The controller must be willing to wait, and if it gives up first, that transfer fails.
+
+## Functions
+ 
+| Function call | Purpose | Returns |
+|---|---|---|
+| `SCD30(I2CBus& bus, DelayFn delayMs)` | Creates the driver and records which bus to use and how to wait. Doesn't touch the sensor yet. | Returns a new SCD30 driver. |
+| `name()` | Reports the driver's name for logs. | Returns the text `"SCD30"`. |
+| `begin()` | Asks for the firmware version to confirm the sensor is there, makes sure the interval is 2 s and self-calibration is off, then starts continuous measurement. | Returns `OK` if measuring started, `NOT_PRESENT` if no valid reply, and `BUS_ERROR` if a later step failed. |
+| `read(Sample* out, size_t capacity, uint32_t MET_s)` | Waits (up to ~2.75 s) for the next measurement, reads it, and writes one CO2 reading stamped with `MET_s`. Sets the sensor up again first if needed. | Returns `1` normally, or `0` if the array was missing or too small. |
+| `setAmbientPressure(float pressurePa)` | Converts pascals to millibar and, if it changed by 2 mbar or more, restarts measurement with the new value. Outside the supported 700–1200 mbar, compensation is switched off. | Returns `OK`, or the bus's error. |
+| `crc8(const uint8_t* data, size_t len)` | Calculates Sensirion's checksum. | Returns the 1-byte checksum. |
+| `sendCommand(uint16_t command)` | Sends a 2-byte command. | Returns the bus's `Status`. |
+| `sendCommand(uint16_t command, uint16_t argument)` | Sends a command plus a 2-byte argument and its checksum (5 bytes). | Returns the bus's `Status`. |
+| `query(uint16_t command, uint16_t* words, size_t count)` | Sends a command, waits 10 ms, reads `count` words in a separate transaction, and checks every checksum. | Returns `OK`, or `BUS_ERROR` on a failed transfer or a bad checksum. |
+| `startMeasuring()` | Sends "start continuous measurement" with the current pressure setting. | Returns the bus's `Status`. |
+
+## Constants and Settings
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `kAddress` | `0x61` | I2C address (fixed). |
+| `kSampleCount` | 1 | Readings per `read()`. | 
+| `kCmdStartContinuous` | `0x0010` | Start measuring (argument = pressure in mbar, 0 = off). |
+| `kCmdMeasurementInterval` | `0x4600` | Get/set interval in seconds. |
+| `kCmdDataReady` | `0x0202` | "Is a new measurement ready?" |
+| `kCmdReadMeasurement` | `0x0300` | Read CO2, temperature, humidity. |
+| `kCmdAutoCalibration` | `0x5306` | Get/set automatic self-calibration. |
+| `kCmdFirmwareVersion` | `0xD100` | Read firmware version. |
+| CRC-8 settings | poly `0x31`, start `0xFF` | Checksum on every word. |
+| `kIntervalS` | 2 s | Measurement interval. |
+| `kAscOff` | 0 | Self-calibration off. |
+| `kCommandDelayMs` | 10 ms | Wait between a command and its reply. |
+| `kPollMs` / `kPollTries` | 100 ms / 25 | How often and how many times to ask "data ready?". |
+| `kMinPressureMbar` / `kMaxPressureMbar` | 700 / 1200 mbar | Pressures the sensor can compensate for. |
+| `kPressureStepMbar` | 2 mbar | Smallest pressure change worth sending. |
+| `kMinCo2Ppm` / `kMaxCo2Ppm` | 0 / 40 000 ppm | Believable readings. |
+
+## Design Decisions
+ 
+| Decision | Rationale | Implication |
+|---|---|---|
+| Added plain `write()` and `read()` to `i2c_bus.h`. | The SCD30 has no registers and doesn't allow a repeated start, so `readRegs()` can't talk to it. This was the known limitation of the original bus contract. | Any future command-style sensor (i.e. most Sensirion parts) can use the same two functions. Existing drivers are unchanged. |
+| Only CO2 is reported (not the SCD30's own temperature and humidity). | The BME680 already provides `AIR_TEMP` and `HUMIDITY`. Two sources for one `ParamID` would conflict once a state table stores the latest value of each. | **Decide: If the team prefers the SCD30's humidity, or wants both, they need separate `ParamID`s.** |
+| Pressure compensation fed from the BME680. | The sensor corrects itself if told the real pressure. | The two sensors work together, as `main.cpp` passes the BME680's pressure in each cycle. |
+| Pressure resent only when it changes by ≥ 2 mbar. | The BME680 reading wobbles slightly, and each change restarts the measurement. A 1 mbar error is only about 0.1 % of the CO₂ reading. | Avoids restarting the sensor every cycle for no benefit. |
+| Automatic self-calibration (ASC) turned off. | ASC assumes the sensor regularly sees fresh outdoor air at about 400 ppm, and adjusts itself to match. A sealed greenhouse never sees outdoor air, so ASC would slowly correct the sensor in the wrong direction (Adafruit's guide lists those same requirements: fresh air and 7 readings at least 18 hours apart). | Protects calibration over the mission. Forced recalibration against a known reference remains an option before deployment. |
+| Non-volatile settings written only when different. | Interval and ASC are stored in the sensor's permanent memory. Reading first and writing only if needed avoids rewriting that memory on every boot. | A cautious habit for long-life hardware. |
+| Firmware-version query as the identity check. | The SCD30 has no chip-ID register. A reply with a valid checksum from address `0x61` is the best available proof it's an SCD30. | Same goal as the other drivers' identity checks. |
+| Every checksum verified (any mismatch = `BUS_ERROR`). | Corrupted data is thrown away rather than turned into a wrong CO2 value. | Ensures nothing ever acts on bad data. |
+| Exactly 0 ppm reported as `NOT_PRESENT`. | Adafruit notes the first reading after start-up is normally 0 while the sensor warms up. Real air is never 0 ppm, and `NOT_PRESENT` means "no data received yet." | A warm-up zero can't be mistaken for a real reading. |
+| Not-a-number and outside 0–40,000 ppm = `OUT_OF_RANGE`. | 40,000 ppm is the top of the sensor's range, so a reading above it or a garbage float can't be trusted. | Sourced thresholds, same as the other drivers. |
+| Waits at most ~2.75 s for data. | A sensor that stopped measuring can't trap the program forever. After giving up, the driver runs `begin()` again next time, which restarts measuring. | Bounded timing and self-recovery. |
+| A 10 ms wait between every command and reply. | Gives the sensor time to prepare its answer, so it doesn't need to stretch the clock as long. | Matches Sensirion's reference driver and reduces clock-stretching trouble on the ESP32. |
+| 2 s measurement interval. | The sensor's default, and it matches the 2 s test loop. | **Decide: Sensirion lists about 19 mA average at a 2 s interval, but a longer interval should use less energy, which matters for the power budget.** |
