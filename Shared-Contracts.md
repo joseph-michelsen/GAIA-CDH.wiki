@@ -241,7 +241,56 @@ This is the wiring map that the entire software will use, and assigns every used
 | A software-controlled sensor power switch (`STEMMA_POWER`). | The sensor connector only gets power when this pin is on. Turning it off during sleep cuts the sensors' power draw entirely. | Directly supports the ability to minimize power use through the use of a sleep-wake cycle. It's also why `main.cpp` turns it on first thing at start-up. |
 | One file makes a uniqueness test easy. | A unit test checks the whole list and fails if two jobs are ever given the same pin. | Catches pin conflicts before anything is soldered. |
 
-# Storage
+# Storage 
 
 - **File(s):** `include/storage.h`
-- **One-Sentence:** 
+- **One-Sentence:** How to store readings and files.
+
+## Description
+
+This serves to outline how data can be saved so it's still there after the power goes off, and lists six abilities any storage object must have, without saying what the storage physically is. For our current CDH design, the job is done by the SD card driver (`SdCard`) using the microSD card on the Adalogger FeatherWing. In the laptop tests, it's done by a pretend storage that keeps its "files" in an array in memory (e.g. the data logger saving one CSV row is `storage.append("/day_000.csv", rowBytes, rowLength)`).
+
+| Rule | Meaning |
+|---|---|
+| "OK" means it's saved. | When `append()` or `writeFile()` returns `OK`, the data is already on the card, not waiting in a buffer. A power loss one instant later loses nothing. |
+| Flat and absolute paths. | Every path starts with `/`, has no folders, and is at most 31 characters (e.g. `/day_000.csv`, `/mission.txt`). |
+| Never reads half a file. | If a file is bigger than the caller's buffer, `readFile()` reads nothing and returns `OUT_OF_RANGE`. |
+| Problems use the existing `Status` words. | `OK` = done; `NOT_PRESENT` = no card, or no such file; `BUS_ERROR` = the card failed; `OUT_OF_RANGE` = the request doesn't fit (bad path, buffer too small, card full). |
+
+It's like a filing cabinet with a strict set of rules for using it. The services that need to keep records (the data logger, the mission clock) only know the rules (i.e. "put this page at the back of that folder" or "replace that folder's contents") but they don't know or care whether the cabinet is an SD card, the ESP32's own flash memory, or a pretend cabinet used in a test.
+
+## Background
+
+- **Files and Paths:** A file is a named chunk of saved data. Its path is its full name, starting with `/` (for example `/mission.txt`). Folders would add more `/` characters (`/logs/day1.csv`), but this contract doesn't use folders.
+- **Bytes and Text:** All of these functions move bytes (`uint8_t`). Text like a CSV row is just bytes, one per character, so the same functions work for text now and for a more compact binary format if the team ever wants one.
+- **Appending vs. Replacing:** Appending adds to the end of a file and keeps everything already there, which is how a log grows. Replacing (`writeFile`) throws away the old contents and saves new ones, which is how a small settings file like the mission start time is updated.
+- **Buffering:** Storage libraries usually don't write to the card the instant you ask. They collect data in memory (i.e. a buffer) and write it later, because writing to an SD card is slow. Data waiting in a buffer is lost if the power goes off before it's written. This is the most important thing to understand about this file.
+- **Interface:** Same idea as `sensor.h` and `i2c_bus.h` (i.e. a list of required abilities that other classes fill in).
+- **Reference as Output:** `readFile` needs to give back two things: whether it worked (the `Status`) and how many bytes it read. The `&` lets the function write the byte count straight into a variable the caller owns.
+
+## Functions
+
+| Function | Rationale | Returns |
+|---|---|---|
+| `~Storage()` | The cleanup function (a.k.a. a destructor). It runs automatically when a storage object is destroyed and makes sure the specific storage's own cleanup runs too. You never call it by hand. | Returns nothing. |
+| `begin()` | Gets the storage ready to use. On the board, this mounts (opens) the SD card. | Returns `OK` if ready, `NOT_PRESENT` if there's no card or it can't be read. |
+| `exists(const char* path)` | Asks "is there a file with this name?" | Returns `true` if the file exists, otherwise `false`. |
+| `append(const char* path, const uint8_t* data, size_t len)` | Adds `len` bytes from `data` to the end of the file, creating the file first if it doesn't exist. Used by the data logger for each batch of CSV rows. | Returns `OK` once the bytes are saved, or a `Status` explaining the problem. |
+| `writeFile(const char* path, const uint8_t* data, size_t len)` | Replaces the whole file with these `len` bytes. Meant for small files. Used by the mission clock to save the mission start time. | Returns `OK` once the bytes are saved, or a `Status` explaining the problem. |
+| `readFile(const char* path, uint8_t* out, size_t capacity, size_t& got)` | Reads the whole file into the caller's array `out`, which has room for `capacity` bytes, and sets `got` to the number of bytes read. Used by the mission clock to load the start time after a reboot. | Returns `OK`, `NOT_PRESENT` if the file doesn't exist, or `OUT_OF_RANGE` if it's too big for `out` (then `got` is 0). |
+| `freeBytes(uint64_t& bytes)` | Reports how much space is left, by setting `bytes`. For health telemetry ("card nearly full"). | Returns `OK`, or `NOT_PRESENT` if there's no card. |
+| `isValidPath(const char* path)` | Checks a path follows the rules: starts with `/`, no folders, not empty, at most 31 characters. Every storage class calls it before touching a file. | Returns `true` if the path is allowed, otherwise `false`. |
+
+## Design Decisions
+
+| Decision | Why | How it fits the bigger picture |
+|---|---|---|
+| Services talk to this job description, not directly to the SD card library. | Arduino's `SD` library only exists on the board. If the data logger used it directly, the logger could never be tested on a laptop. | Same pattern as `i2c_bus.h`, where the data logger and mission clock are fully testable without hardware, including "card pulled out" and "card full" situations. |
+| "OK means it's saved" is part of the contract. | The greenhouse must run for 15 days with nobody around, and power problems are exactly when data matters most. If data could sit in a buffer, a power cut would silently lose the latest readings. | Writing this rule into the contract means the services never have to think about buffering, and anyone writing a new storage class knows they must honor it. (The SD card driver does it by closing the file after every write.) |
+| No folders, 31-character paths. | Folders would need a "make folder" function and add new ways to fail. One file per mission day in one place is plenty for a 15-day mission. | Keeps the contract and every storage class small. |
+| Reuses the `Status` words instead of new error codes. | `NOT_PRESENT`, `BUS_ERROR` and `OUT_OF_RANGE` already mean "not there," "hardware failed" and "doesn't fit." | One error vocabulary across sensors, buses and storage. |
+| `isValidPath()` is shared in the header. | If each storage class checked paths its own way, a path might work in a test but fail on the board. | Every storage (real or simulated) applies exactly the same rules, like `isUsable()` gives everyone one definition of "trustworthy." |
+| `readFile()` won't read half a file. | A cut-off file could look valid but be wrong, for example a mission start time missing its last digits. | The mission clock can never load a corrupted start time without being told. |
+| Moves bytes, not text. | CSV text is just bytes, so it works today, and a compact binary format would work too. | The log format can change without changing the contract. |
+| `freeBytes()` included from the start. | A full card stops all logging. Knowing how much space is left lets the system report it before that happens. | Ready for health telemetry alongside battery and electronics temperature. |
+| Storage can change without touching the services. | If the team adds a second copy of the mission start time in the ESP32's own flash memory, that's a new class that follows this contract. | The data logger and mission clock stay exactly as they are. |
